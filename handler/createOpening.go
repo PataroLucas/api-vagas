@@ -7,6 +7,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func CreateOpeningHandler(created chan<- uint) gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		createOpening(ctx, created)
+	}
+}
+
 // @BasePath /api/v1
 
 // @Summary Create Opening
@@ -19,7 +25,7 @@ import (
 // @Failure 400 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
 // @Router /opening [post]
-func CreateOpeningHandler(ctx *gin.Context) {
+func createOpening(ctx *gin.Context, created chan<- uint) {
 	request := CreateOpeningRequest{}
 	ctx.BindJSON(&request)
 
@@ -42,6 +48,12 @@ func CreateOpeningHandler(ctx *gin.Context) {
 		logger.Errorf("error creating opening: %v", err)
 		sendError(ctx, http.StatusInternalServerError, "error creating opening on database")
 		return
+	}
+
+	// Activity logs are best effort. A full buffer must not delay the request.
+	select {
+	case created <- opening.ID:
+	default:
 	}
 
 	sendSucess(ctx, "create-opening", opening)

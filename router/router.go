@@ -1,14 +1,64 @@
 package router
 
-import "github.com/gin-gonic/gin"
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"time"
 
-func Initialize() {
-	// Inicializa o Router utilizando as configurações Default do gin
+	"github.com/PataroLucas/api-vagas/config"
+	"github.com/gin-gonic/gin"
+)
+
+func Initialize(ctx context.Context) error {
+	listener, err := net.Listen("tcp", ":8080")
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+
 	router := gin.Default()
+	created := make(chan uint, 64)
+	initializeRoutes(router, created)
 
-	// Initialize Routes
-	initializeRoutes(router)
+	logger := config.GetLogger("opening-events")
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		for id := range created {
+			logger.Infof("opening_created opening_id=%d", id)
+		}
+	}()
 
-	// Run the server
-	router.Run(":8080")
+	server := &http.Server{Handler: router}
+	serverDone := make(chan error, 1)
+	go func() {
+		serverDone <- server.Serve(listener)
+	}()
+
+	var serveErr error
+	select {
+	case <-ctx.Done():
+	case serveErr = <-serverDone:
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+
+	// All handlers have finished sending. Drain queued events before exiting.
+	close(created)
+	select {
+	case <-drained:
+	case <-shutdownCtx.Done():
+		return shutdownCtx.Err()
+	}
+
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		return nil
+	}
+	return serveErr
 }

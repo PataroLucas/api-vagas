@@ -8,7 +8,7 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func initializeRoutes(router *gin.Engine) {
+func initializeRoutes(router *gin.Engine, created chan<- uint) {
 	handler.InitializeHandler()
 	basePath := "/api/v1"
 	docs.SwaggerInfo.BasePath = basePath
@@ -16,7 +16,7 @@ func initializeRoutes(router *gin.Engine) {
 	{
 		v1.GET("/opening", handler.ShowOpeningHandler)
 
-		v1.POST("/opening", handler.CreateOpeningHandler)
+		v1.POST("/opening", handler.CreateOpeningHandler(created))
 
 		v1.DELETE("/opening", handler.DeleteOpeningHandler)
 

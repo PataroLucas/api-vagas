@@ -1,6 +1,11 @@
 package main
 
 import (
+	"context"
+	"os"
+	"os/signal"
+	"syscall"
+
 	"github.com/PataroLucas/api-vagas/config"
 	"github.com/PataroLucas/api-vagas/router"
 )
@@ -17,5 +22,10 @@ func main() {
 		return
 	}
 
-	router.Initialize()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := router.Initialize(ctx); err != nil {
+		logger.Errorf("server error: %v", err)
+	}
 }
