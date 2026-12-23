@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/PataroLucas/api-vagas/schemas"
 	"github.com/gin-gonic/gin"
@@ -24,7 +25,10 @@ import (
 func UpdateOpeningHandler(ctx *gin.Context) {
 	request := UpdateOpeningRequest{}
 
-	ctx.BindJSON(&request)
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		sendError(ctx, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
 
 	if err := request.Validate(); err != nil {
 		logger.Errorf("validation error: %v", err.Error())
@@ -32,8 +36,8 @@ func UpdateOpeningHandler(ctx *gin.Context) {
 		return
 	}
 
-	id := ctx.Query("id")
-	if id == "" {
+	id, parseErr := strconv.ParseUint(ctx.Query("id"), 10, 64)
+	if parseErr != nil || id == 0 {
 		sendError(ctx, http.StatusBadRequest, errParamIsRequired("id",
 			"queryParameter").Error())
 		return
@@ -61,7 +65,7 @@ func UpdateOpeningHandler(ctx *gin.Context) {
 	if request.Link != "" {
 		opening.Link = request.Link
 	}
-	if request.Salary < 0 {
+	if request.Salary > 0 {
 		opening.Salary = request.Salary
 	}
 

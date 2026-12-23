@@ -2,6 +2,9 @@ package config
 
 import (
 	"fmt"
+	"github.com/PataroLucas/api-vagas/schemas"
+	"gorm.io/driver/postgres"
+	"os"
 
 	"gorm.io/gorm"
 )
@@ -14,15 +17,22 @@ var (
 func Init() error {
 	var err error
 
-	db, err = InitializeSQLite()
+	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
+		if err == nil {
+			err = db.AutoMigrate(&schemas.Opening{})
+		}
+	} else {
+		db, err = InitializeSQLite()
+	}
 	if err != nil {
-		return fmt.Errorf("error initializing sqlite: %v", err)
+		return fmt.Errorf("error initializing database: %v", err)
 	}
 
 	return nil
 }
 
-func GetSQLite() *gorm.DB {
+func GetDatabase() *gorm.DB {
 	return db
 }
 

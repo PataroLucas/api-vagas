@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/PataroLucas/api-vagas/schemas"
 	"github.com/gin-gonic/gin"
@@ -20,8 +21,8 @@ import (
 // @Failure 500 {object} ErrorResponse
 // @Router /opening [get]
 func ShowOpeningHandler(ctx *gin.Context) {
-	id := ctx.Query("id")
-	if id == "" {
+	id, parseErr := strconv.ParseUint(ctx.Query("id"), 10, 64)
+	if parseErr != nil || id == 0 {
 		sendError(ctx, http.StatusBadRequest, errParamIsRequired("id",
 			"queryParameter").Error())
 		return

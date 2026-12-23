@@ -31,7 +31,7 @@ func Initialize(ctx context.Context) error {
 		}
 	}()
 
-	server := &http.Server{Handler: router}
+	server := &http.Server{Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	serverDone := make(chan error, 1)
 	go func() {
 		serverDone <- server.Serve(listener)

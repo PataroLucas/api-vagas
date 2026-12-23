@@ -1,0 +1,22 @@
+name: Go CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
+      - run: python3 -m unittest discover -s examples/rag
+      - run: docker compose build
+      - run: docker compose up -d --wait
+      - run: |
+          curl --fail --retry 10 --retry-connrefused http://localhost:8080/health
+          curl --fail http://localhost:8080/metrics
+          curl --fail -H 'Content-Type: application/json' -d '{"role":"Developer","company":"Demo","location":"Remote","remote":true,"link":"https://example.org","salary":1000}' http://localhost:8080/api/v1/opening
+          curl --fail http://localhost:8080/api/v1/openings | grep Developer
+      - if: always()
+        run: docker compose down -v

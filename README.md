@@ -1,4 +1,4 @@
-# api-vagas
+# VagasLume — API de gestão de vagas
 
 RESTful API for managing job openings, built with Go, Gin, GORM, and SQLite.
 
@@ -119,3 +119,23 @@ api-vagas/
 ## License
 
 [MIT](LICENSE)
+
+
+## PostgreSQL e Docker
+
+Execute `docker compose up --build -d` para iniciar a API com PostgreSQL,
+migração automática via GORM e volume persistente. A URL de conexão é
+configurada por `DATABASE_URL`; quando ausente, o SQLite original continua
+disponível. As credenciais do Compose são exclusivamente de desenvolvimento local.
+
+- Swagger: http://localhost:8080/swagger/index.html
+- Saúde do banco: http://localhost:8080/health
+- Métricas HTTP: http://localhost:8080/metrics
+- CI: testes Go, análise estática, build Docker e smoke test com PostgreSQL.
+
+As rotas validam IDs numéricos e corpos JSON e limitam o tamanho da requisição.
+O protótipo local ainda precisa de autenticação e TLS antes de exposição pública.
+
+## IA generativa
+
+[Exemplo RAG em Python](examples/rag) para consultar vagas e gerar respostas com fontes usando um modelo local.

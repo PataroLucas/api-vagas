@@ -27,7 +27,10 @@ func CreateOpeningHandler(created chan<- uint) gin.HandlerFunc {
 // @Router /opening [post]
 func createOpening(ctx *gin.Context, created chan<- uint) {
 	request := CreateOpeningRequest{}
-	ctx.BindJSON(&request)
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		sendError(ctx, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
 
 	if err := request.Validate(); err != nil {
 		logger.Errorf("validation error %v", err.Error())

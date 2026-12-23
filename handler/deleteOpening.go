@@ -3,6 +3,7 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/PataroLucas/api-vagas/schemas"
 	"github.com/gin-gonic/gin"
@@ -21,20 +22,20 @@ import (
 // @Failure 500 {object} ErrorResponse
 // @Router /opening [delete]
 func DeleteOpeningHandler(ctx *gin.Context) {
-	id := ctx.Query("id")
-	if id == "" {
+	id, parseErr := strconv.ParseUint(ctx.Query("id"), 10, 64)
+	if parseErr != nil || id == 0 {
 		sendError(ctx, http.StatusBadRequest, errParamIsRequired("id",
 			"queryParameter").Error())
 		return
 	}
 	opening := schemas.Opening{}
 	if err := db.First(&opening, id).Error; err != nil {
-		sendError(ctx, http.StatusNotFound, fmt.Sprintf("opening with id: %s not found", id))
+		sendError(ctx, http.StatusNotFound, fmt.Sprintf("opening with id: %d not found", id))
 		return
 	}
 
 	if err := db.Delete(&opening).Error; err != nil {
-		sendError(ctx, http.StatusInternalServerError, fmt.Sprintf("error deleting opening with id: %s", id))
+		sendError(ctx, http.StatusInternalServerError, fmt.Sprintf("error deleting opening with id: %d", id))
 		return
 	}
 	sendSucess(ctx, "delete-opening", opening)
