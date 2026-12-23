@@ -105,7 +105,7 @@ sequenceDiagram
             DB-->>O: Registro com ID
             O-->>R: Vaga persistida
             R-)E: Tentativa de enviar ID
-            Note over R,E: Envio não bloqueante; se cheio, descarta.
+            Note over R,E: Envio não bloqueante.<br/>Se o canal estiver cheio, descarta.
             E-)W: Quando disponível, registra atividade
             R-->>C: HTTP 200 com data
         end
