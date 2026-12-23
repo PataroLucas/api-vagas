@@ -1,141 +1,208 @@
 # VagasLume — API de gestão de vagas
 
-RESTful API for managing job openings, built with Go, Gin, GORM, and SQLite.
+[![Go CI](https://github.com/PataroLucas/api-vagas/actions/workflows/ci.yml/badge.svg)](https://github.com/PataroLucas/api-vagas/actions/workflows/ci.yml)
 
-## Features
+API REST de gestão de oportunidades de emprego em Go, com operações CRUD, persistência relacional, documentação interativa e um exemplo de consulta de vagas com IA generativa.
 
-- **CRUD operations** for job openings (Create, Read, Update, Delete, List)
-- **SQLite persistence** with auto-migration via GORM
-- **Structured logging** with debug, info, warn, and error levels
-- **Clean architecture** separating config, handlers, router, and schemas
-- **Swagger/OpenAPI documentation** served at `/swagger/*any`
-- **Makefile** with common tasks (run, build, test, docs, clean)
+**Go · Gin · GORM · PostgreSQL · SQLite · Docker Compose · Swagger/OpenAPI · Python/RAG**
 
-## Tech Stack
+## Como funciona
 
-- [Go](https://go.dev/) 1.26
-- [Gin](https://github.com/gin-gonic/gin) — HTTP web framework
-- [GORM](https://gorm.io/) — ORM with SQLite driver
-- [SQLite](https://www.sqlite.org/) — Embedded database
-- [Swagger](https://github.com/swaggo/swag) — OpenAPI docs generation
-- [gin-swagger](https://github.com/swaggo/gin-swagger) — Swagger UI
+O cliente envia uma requisição HTTP com os dados de uma vaga. O Gin encaminha a chamada ao handler responsável, que valida a entrada e utiliza GORM para persistir ou consultar o registro. A API retorna uma resposta JSON.
 
-## Getting Started
+![Fluxo visual de cadastro de uma vaga desde a requisição até o banco](assets/cadastro-vaga.svg)
 
-### Prerequisites
+O exemplo usa PostgreSQL em Docker. Quando a variável `DATABASE_URL` está ausente, a inicialização utiliza o SQLite local.
 
-- Go 1.26+
-- [swag](https://github.com/swaggo/swag) CLI for generating Swagger docs:
+## Arquitetura
 
-```bash
-go install github.com/swaggo/swag/cmd/swag@latest
+```mermaid
+flowchart TB
+    client["Cliente HTTP / Swagger UI"]
+    subgraph app["Aplicação Go · VagasLume"]
+        direction TB
+        router["Gin · rotas e middleware"]
+        handlers["Handlers · validação e CRUD"]
+        config["Config · conexão e migração"]
+        orm["GORM · persistência"]
+        worker["Goroutine · logs de criação"]
+        metrics["Health check e métricas HTTP"]
+        router --> handlers
+        router --> metrics
+        handlers --> orm
+        config --> orm
+        handlers -.->|"Canal de eventos em memória"| worker
+    end
+    subgraph postgres["PostgreSQL via Docker Compose"]
+        db[("PostgreSQL 17")]
+        data[("Volume persistente")]
+        db --- data
+    end
+    sqlite[("SQLite local")]
+    client -->|"HTTP / JSON"| router
+    orm -->|"DATABASE_URL definida"| db
+    orm -->|"Sem DATABASE_URL"| sqlite
+    metrics -.->|"Verifica conexão"| orm
 ```
 
-### Installation
+| Componente | Responsabilidade |
+| --- | --- |
+| Router/Gin | Roteamento versionado, métricas, cabeçalhos HTTP e limite de corpo da requisição |
+| Handlers | Validação dos campos, execução das operações CRUD e respostas JSON |
+| Config e GORM | Inicializar banco, migrar o esquema e executar operações de persistência |
+| Canal de eventos | Encaminhar IDs de vagas criadas a uma goroutine que registra logs, sem bloquear a requisição |
+| Swagger e endpoints operacionais | Documentação interativa, saúde do banco e contador de requisições |
+
+O canal de eventos possui capacidade de 64 itens e é usado para registro de atividade em memória. Se estiver cheio, o evento é descartado e o cadastro continua.
+
+## Modelagem de dados
+
+O modelo `Opening` representa uma vaga. O GORM cria a tabela `openings` e mantém os metadados de criação, atualização e exclusão lógica.
+
+```mermaid
+erDiagram
+    OPENINGS {
+        bigint id PK
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at "Exclusão lógica"
+        text role
+        text company
+        text location
+        boolean remote
+        text link
+        bigint salary
+    }
+```
+
+A criação exige cargo, empresa, localização, link, indicação de trabalho remoto e salário positivo. O ID é gerado pelo banco e usado nas consultas, atualizações e exclusões. A exclusão lógica mantém o registro no banco e o retira das consultas normais do GORM.
+
+Veja o [modelo Go](schemas/opening.go) e as [regras de entrada](handler/request.go).
+
+## Fluxo de criação de vaga
+
+```mermaid
+sequenceDiagram
+    actor C as Cliente
+    participant R as Gin / Handler
+    participant O as GORM
+    participant DB as Banco de dados
+    participant E as Canal de eventos
+    participant W as Goroutine de logs
+
+    C->>R: POST /api/v1/opening
+    R->>R: Interpretar e validar corpo JSON
+    alt Entrada inválida
+        R-->>C: HTTP 400
+    else Entrada válida
+        R->>O: Create(opening)
+        O->>DB: INSERT
+        alt Erro de persistência
+            DB-->>O: Erro
+            O-->>R: Erro
+            R-->>C: HTTP 500
+        else Vaga criada
+            DB-->>O: Registro com ID
+            O-->>R: Vaga persistida
+            R-)E: Tentativa de enviar ID
+            Note over R,E: Envio não bloqueante; se cheio, descarta.
+            E-)W: Quando disponível, registra atividade
+            R-->>C: HTTP 200 com data
+        end
+    end
+```
+
+## Consulta de vagas com IA generativa (RAG)
+
+O [exemplo em Python](examples/rag) demonstra recuperação de dados do catálogo seguida de geração de resposta com um modelo local via Ollama. As vagas recuperadas são retornadas como fontes.
+
+```mermaid
+flowchart LR
+    question["Pergunta do usuário"] --> search["Recuperação lexical"]
+    api["GET /api/v1/openings"] --> search
+    search -->|"Até 3 vagas relevantes"| prompt["Contexto com fontes"]
+    prompt --> ollama["Ollama · modelo local"]
+    ollama --> response["Resposta e registros de origem"]
+    search -->|"Sem resultados"| empty["Retorno sem geração"]
+```
+
+Os testes cobrem recuperação e construção do contexto com um gerador simulado. A execução com o modelo depende da instalação local do Ollama e de um modelo disponível.
+
+## Executar localmente
+
+Com Docker e Compose:
 
 ```bash
-git clone https://github.com/PataroLucas/api-vagas.git
-cd api-vagas
+docker compose up --build -d --wait
+```
+
+A aplicação utiliza PostgreSQL, migração automática e armazenamento em volume persistente. As credenciais do Compose são para desenvolvimento local.
+
+Para executar em Go com SQLite, sem Docker, instale a versão indicada em `go.mod` e um compilador C para o driver SQLite.
+
+```bash
 go mod tidy
 make run
 ```
 
-Or use the default target, which regenerates the docs before starting:
+| Recurso | Endereço |
+| --- | --- |
+| Swagger UI | [localhost:8080/swagger/index.html](http://localhost:8080/swagger/index.html) |
+| Health check | [localhost:8080/health](http://localhost:8080/health) |
+| Métricas HTTP | [localhost:8080/metrics](http://localhost:8080/metrics) |
+
+## Exemplo prático da API
+
+Cadastre uma vaga fictícia e consulte o catálogo.
 
 ```bash
-make run-with-docs
+curl -fsS -H 'Content-Type: application/json' \
+  -d '{"role":"Developer","company":"Demo","location":"Remote","remote":true,"link":"https://example.org","salary":1000}' \
+  http://localhost:8080/api/v1/opening
+
+curl -fsS http://localhost:8080/api/v1/openings
 ```
 
-The server starts on `http://localhost:8080`.
+A resposta de sucesso possui os campos `message` e `data`. Respostas de erro possuem `message` e `errorCode`.
 
-### Available Make Targets
+### Endpoints
 
-| Target          | Description                                   |
-|-----------------|-----------------------------------------------|
-| `make run`      | Run the server                                |
-| `make run-with-docs` | Regenerate docs, then run the server (default) |
-| `make build`    | Build the binary                              |
-| `make test`     | Run the tests                                 |
-| `make docs`     | Regenerate Swagger docs                       |
-| `make clean`    | Remove the binary and generated docs          |
+Todos os endpoints de vagas usam o prefixo `/api/v1`.
 
-## Swagger
+| Método | Rota | Operação |
+| --- | --- | --- |
+| POST | `/opening` | Cadastrar vaga |
+| GET | `/opening?id=<id>` | Consultar vaga |
+| GET | `/openings` | Listar vagas |
+| PUT | `/opening?id=<id>` | Atualizar vaga |
+| DELETE | `/opening?id=<id>` | Excluir vaga |
 
-Interactive API documentation is available at `http://localhost:8080/swagger/index.html`. The docs are generated from annotations in the handlers using `swag init` (or `make docs`).
+## Estrutura do projeto
 
-## API Endpoints
+| Diretório | Conteúdo |
+| --- | --- |
+| `config/` | Conexão de banco e logging |
+| `router/` | Rotas, ciclo de vida do servidor e métricas |
+| `handler/` | Operações CRUD, validação, respostas e testes |
+| `schemas/` | Modelo de vaga |
+| `docs/` | Swagger gerado |
+| `assets/` | Diagrama visual de cadastro de vaga |
+| `examples/rag/` | Demonstração RAG e seus testes |
 
-All endpoints are prefixed with `/api/v1`.
+## Testes e integração contínua
 
-| Method   | Endpoint       | Parameters         | Description          |
-|----------|----------------|--------------------|----------------------|
-| `GET`    | `/opening`     | `?id=<id>`         | Show a job opening   |
-| `POST`   | `/opening`     | JSON body          | Create a job opening |
-| `PUT`    | `/opening`     | `?id=<id>` + body  | Update a job opening |
-| `DELETE` | `/opening`     | `?id=<id>`         | Delete a job opening |
-| `GET`    | `/openings`    | —                  | List all openings    |
+O [GitHub Actions](https://github.com/PataroLucas/api-vagas/actions) executa os testes Go, `go vet`, os testes do exemplo RAG, o build de Docker e um teste com a API e PostgreSQL, verificando saúde, métricas, criação e listagem de vagas.
 
-### Opening fields
-
-- `role` (string)
-- `company` (string)
-- `location` (string)
-- `remote` (bool)
-- `link` (string)
-- `salary` (int64)
-
-Responses are wrapped in `{ "message": string, "data": <opening | opening[]> }`. Errors return `{ "message": string, "errorCode": int }`.
-
-## Project Structure
-
-```
-api-vagas/
-├── config/          # Configuration, logger, and SQLite initialization
-│   ├── config.go
-│   ├── logger.go
-│   └── sqlite.go
-├── db/              # SQLite database file (auto-created, gitignored)
-├── docs/            # Generated Swagger docs (docs.go, swagger.json, swagger.yaml)
-├── handler/         # HTTP request handlers
-│   ├── handler.go
-│   ├── request.go
-│   ├── response.go
-│   ├── createOpening.go
-│   ├── deleteOpening.go
-│   ├── listOpenings.go
-│   ├── showOpening.go
-│   └── updateOpening.go
-├── router/          # Router setup and route definitions
-│   ├── router.go
-│   └── routes.go
-├── schemas/         # Data models and response types
-│   └── opening.go
-├── main.go          # Application entry point
-├── makefile         # Common tasks (run, build, test, docs, clean)
-├── go.mod
-└── go.sum
+```bash
+go test ./...
+go vet ./...
+python3 -m unittest discover -s examples/rag
 ```
 
-## License
+Para regenerar o Swagger, instale o `swag` CLI com `go install github.com/swaggo/swag/cmd/swag@v1.16.6` e execute `make docs`. Veja o [Makefile](makefile) para outros comandos.
 
-[MIT](LICENSE)
+## Escopo do protótipo
 
+Projeto de portfólio com dados fictícios. A API ainda precisa de autenticação e TLS para exposição pública. O assistente RAG consulta vagas e disponibiliza fontes, sem tomar decisões de contratação.
 
-## PostgreSQL e Docker
-
-Execute `docker compose up --build -d` para iniciar a API com PostgreSQL,
-migração automática via GORM e volume persistente. A URL de conexão é
-configurada por `DATABASE_URL`; quando ausente, o SQLite original continua
-disponível. As credenciais do Compose são exclusivamente de desenvolvimento local.
-
-- Swagger: http://localhost:8080/swagger/index.html
-- Saúde do banco: http://localhost:8080/health
-- Métricas HTTP: http://localhost:8080/metrics
-- CI: testes Go, análise estática, build Docker e smoke test com PostgreSQL.
-
-As rotas validam IDs numéricos e corpos JSON e limitam o tamanho da requisição.
-O protótipo local ainda precisa de autenticação e TLS antes de exposição pública.
-
-## IA generativa
-
-[Exemplo RAG em Python](examples/rag) para consultar vagas e gerar respostas com fontes usando um modelo local.
+Licença [MIT](LICENSE).

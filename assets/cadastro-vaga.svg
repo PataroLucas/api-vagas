@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="394" viewBox="0 0 1120 394" role="img" aria-labelledby="title desc">
+<title id="title">Cadastro de uma vaga</title><desc id="desc">Da requisição HTTP à persistência de um registro de recrutamento. Se o JSON ou um campo obrigatório for inválido, a API rejeita o cadastro.</desc>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0 L8 4 L0 8 Z" fill="#245cb5"/></marker></defs>
+<g font-family="Inter, system-ui, -apple-system, Segoe UI, Arial, sans-serif">
+<rect x="1" y="1" width="1118" height="392" rx="18" fill="#f3f7f8" stroke="#dce5e8"/>
+<text x="36" y="44" font-size="26" font-weight="700" fill="#142536" text-anchor="start">Cadastro de uma vaga</text>
+<text x="36" y="70" font-size="16" font-weight="400" fill="#486074" text-anchor="start">Da requisição HTTP à persistência de um registro de recrutamento.</text>
+<rect x="36" y="96" width="278" height="214" rx="12" fill="white" stroke="#cbd9e0"/><text x="56" y="130" font-size="19" font-weight="700" fill="#142536" text-anchor="start">Cliente HTTP</text><rect x="56" y="142" width="238" height="28" rx="5" fill="#e8eef2"/><text x="66" y="161" font-size="13" font-weight="600" fill="#486074" text-anchor="start">POST /api/v1/opening</text><text x="56" y="192" font-size="15" font-weight="500" fill="#354c5b" text-anchor="start">role: Developer</text><text x="56" y="216" font-size="15" font-weight="500" fill="#354c5b" text-anchor="start">company: Demo</text><text x="56" y="240" font-size="15" font-weight="500" fill="#354c5b" text-anchor="start">remote: true</text><path d="M56 254 H294" stroke="#dce5e8"/><text x="56" y="281" font-size="17" font-weight="700" fill="#245cb5" text-anchor="start">JSON de entrada</text>
+<path d="M322 203 H363" fill="none" stroke="#245cb5" stroke-width="2.6" marker-end="url(#arrow)"/>
+<rect x="375" y="96" width="370" height="214" rx="12" fill="#20385a"/>
+<text x="560" y="131" font-size="21" font-weight="700" fill="#ffffff" text-anchor="middle">API Go · Gin + GORM</text>
+<path d="M405 149 H715" stroke="#68869c"/>
+<circle cx="410" cy="172" r="4" fill="#a4dbef"/>
+<text x="423" y="177" font-size="15" font-weight="500" fill="#f0f6fa" text-anchor="start">Interpretar e validar JSON</text>
+<circle cx="410" cy="197" r="4" fill="#a4dbef"/>
+<text x="423" y="202" font-size="15" font-weight="500" fill="#f0f6fa" text-anchor="start">Aplicar regras de entrada</text>
+<circle cx="410" cy="222" r="4" fill="#a4dbef"/>
+<text x="423" y="227" font-size="15" font-weight="500" fill="#f0f6fa" text-anchor="start">Inserir registro no banco</text>
+<rect x="425" y="253" width="270" height="34" rx="17" fill="#245cb5"/>
+<text x="560" y="275" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">HTTP 200 · JSON</text>
+<path d="M757 203 H798" fill="none" stroke="#245cb5" stroke-width="2.6" marker-end="url(#arrow)"/>
+<rect x="806" y="96" width="278" height="214" rx="12" fill="white" stroke="#cbd9e0"/><text x="826" y="130" font-size="19" font-weight="700" fill="#142536" text-anchor="start">Banco de dados</text><rect x="826" y="142" width="238" height="28" rx="5" fill="#e8eef2"/><text x="836" y="161" font-size="13" font-weight="600" fill="#486074" text-anchor="start">PostgreSQL · Docker</text><text x="826" y="192" font-size="15" font-weight="500" fill="#354c5b" text-anchor="start">Vaga persistida</text><text x="826" y="216" font-size="15" font-weight="500" fill="#354c5b" text-anchor="start">ID gerado</text><text x="826" y="240" font-size="15" font-weight="500" fill="#354c5b" text-anchor="start">Dados consultáveis</text><path d="M826 254 H1064" stroke="#dce5e8"/><text x="826" y="281" font-size="17" font-weight="700" fill="#245cb5" text-anchor="start">Registro criado</text>
+<rect x="36" y="326" width="1048" height="46" rx="9" fill="white" stroke="#cbd9e0"/>
+<rect x="50" y="336" width="124" height="26" rx="5" fill="#fbe8e6"/>
+<text x="112" y="354" font-size="13" font-weight="700" fill="#9d3434" text-anchor="middle">HTTP 400</text>
+<text x="189" y="354" font-size="15" font-weight="400" fill="#354c5b" text-anchor="start">Se o JSON ou um campo obrigatório for inválido, a API rejeita o cadastro.</text>
+</g></svg>
