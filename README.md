@@ -2,7 +2,7 @@
 
 [![Go CI](https://github.com/PataroLucas/api-vagas/actions/workflows/ci.yml/badge.svg)](https://github.com/PataroLucas/api-vagas/actions/workflows/ci.yml)
 
-API REST de gestão de oportunidades de emprego em Go, com operações CRUD, persistência relacional, documentação interativa e um exemplo de consulta de vagas com IA generativa.
+API REST de gestão e descoberta de oportunidades em Go. Mantém vagas manuais e importa snapshots públicos do Greenhouse por comando, com persistência relacional, documentação interativa e exemplo RAG.
 
 **Go · Gin · GORM · PostgreSQL · SQLite · Docker Compose · Swagger/OpenAPI · Python/RAG**
 
@@ -49,6 +49,7 @@ flowchart TB
 | --- | --- |
 | Router/Gin | Roteamento versionado, métricas, cabeçalhos HTTP e limite de corpo da requisição |
 | Handlers | Validação dos campos, execução das operações CRUD e respostas JSON |
+| `api-vagas sync` | Lê um quadro Greenhouse e sincroniza um snapshot completo por quadro |
 | Config e GORM | Inicializar banco, migrar o esquema e executar operações de persistência |
 | Canal de eventos | Encaminhar IDs de vagas criadas a uma goroutine que registra logs, sem bloquear a requisição |
 | Swagger e endpoints operacionais | Documentação interativa, saúde do banco e contador de requisições |
@@ -57,7 +58,7 @@ O canal de eventos possui capacidade de 64 itens e é usado para registro de ati
 
 ## Modelagem de dados
 
-O modelo `Opening` representa uma vaga. O GORM cria a tabela `openings` e mantém os metadados de criação, atualização e exclusão lógica.
+O modelo `Opening` representa uma vaga. O GORM migra a tabela `openings` de forma aditiva e mantém os metadados de criação, atualização e exclusão lógica. Vagas manuais usam `Source=manual`; as importadas guardam quadro e ID externos, sem copiar a descrição do anúncio. `Active` indica se apareceu no último snapshot completo.
 
 ```mermaid
 erDiagram
@@ -68,14 +69,22 @@ erDiagram
         timestamp deleted_at "Exclusão lógica"
         text role
         text company
-        text location
-        boolean remote
+        text location "Nullable for imported rows"
+        boolean remote "Nullable when source is unknown"
         text link
-        bigint salary
+        bigint salary "Nullable when source omits it"
+        text source
+        text board "Nullable for manual rows"
+        text external_id "Nullable for manual rows"
+        boolean active
+        timestamp published_at
+        timestamp source_updated_at
     }
 ```
 
-A criação exige cargo, empresa, localização, link, indicação de trabalho remoto e salário positivo. O ID é gerado pelo banco e usado nas consultas, atualizações e exclusões. A exclusão lógica mantém o registro no banco e o retira das consultas normais do GORM.
+A criação exige cargo, empresa, localização, link, indicação de trabalho remoto e salário positivo. Links manuais novos ou alterados devem ser URLs HTTP ou HTTPS absolutas sem credenciais. A coleta aceita somente HTTPS. Confira o domínio antes de abrir um link. O ID é gerado pelo banco e usado nas consultas, atualizações e exclusões. A exclusão lógica mantém o registro no banco e o retira das consultas normais do GORM.
+
+O comando `sync` aceita campos opcionais ausentes como nulos. Ele atualiza por `(source, board, external_id)`, preserva o ID e a primeira observação, e fecha sem exclusão lógica apenas as vagas que sumiram de um snapshot completo e não vazio. A API não permite editar ou apagar vagas externas; devolve 409. Um sync repetido não cria duplicatas.
 
 Veja o [modelo Go](schemas/opening.go) e as [regras de entrada](handler/request.go).
 
@@ -114,7 +123,7 @@ sequenceDiagram
 
 ## Consulta de vagas com IA generativa (RAG)
 
-O [exemplo em Python](examples/rag) demonstra recuperação de dados do catálogo seguida de geração de resposta com um modelo local via Ollama. As vagas recuperadas são retornadas como fontes.
+O [exemplo em Python](examples/rag) percorre todas as páginas de `/openings` por `next_cursor`, recupera dados do catálogo e gera resposta com um modelo local via Ollama. As vagas recuperadas são retornadas como fontes; valores nulos são ignorados na busca.
 
 ```mermaid
 flowchart LR
@@ -128,6 +137,19 @@ flowchart LR
 
 Os testes cobrem recuperação e construção do contexto com um gerador simulado. A execução com o modelo depende da instalação local do Ollama e de um modelo disponível.
 
+## Importar quadro Greenhouse
+
+Configure o quadro que você tem autorização para consultar e sincronize pelo mesmo banco que a API usa:
+
+```bash
+GH_BOARD=greenhouse GH_COMPANY=Greenhouse go run . sync
+GH_BOARD=greenhouse GH_COMPANY=Greenhouse go run . sync
+```
+
+Para importar no PostgreSQL do Compose em vez do SQLite local, suba o projeto e use `docker compose run --rm -e GH_BOARD=greenhouse -e GH_COMPANY=Greenhouse api sync`. No cron, após confirmar a autorização do quadro, um exemplo diário é `15 8 * * * cd /caminho/api-vagas && docker compose run --rm -e GH_BOARD=greenhouse -e GH_COMPANY=Greenhouse api sync`. Verifique o prazo indicado em caso de 429 antes da próxima execução. Para buscar anúncios que mencionem o Brasil, tente o quadro autorizado `gitlab` com empresa `GitLab` e consulte `/api/v1/openings?company=GitLab&location=Brazil`. A disponibilidade varia.
+
+O comando imprime um resumo JSON com total, criadas, atualizadas, inalteradas, reativadas e encerradas. HTTP 429 retorna `Retry-After` no erro e não repete a consulta automaticamente. Um snapshot vazio é recusado para proteger o catálogo. Acesso público ao endpoint não concede por si só direito de republicar; mantenha só metadados mínimos, atribuição/origem e link do anúncio. O teste local usa respostas sintéticas e não representa vagas reais.
+
 ## Executar localmente
 
 Com Docker e Compose:
@@ -137,6 +159,8 @@ docker compose up --build -d --wait
 ```
 
 A aplicação utiliza PostgreSQL, migração automática e armazenamento em volume persistente. As credenciais do Compose são para desenvolvimento local.
+
+A execução direta escuta em `127.0.0.1:8080`. Somente o Compose define `VAGAS_CONTAINER=1` para escutar nas interfaces internas do container e publica a porta em `127.0.0.1`. Não use essa variável no host nem execute o container em modo de rede do host. A API aceita endereços locais no cabeçalho Host e bloqueia escritas de navegador de outra origem. O CRUD continua sem autenticação. Use somente em ambiente local confiável, sem túnel ou proxy público.
 
 Para executar em Go com SQLite, sem Docker, instale a versão indicada em `go.mod` e um compilador C para o driver SQLite.
 
@@ -161,9 +185,11 @@ curl -fsS -H 'Content-Type: application/json' \
   http://localhost:8080/api/v1/opening
 
 curl -fsS http://localhost:8080/api/v1/openings
+
+curl -fsS 'http://localhost:8080/api/v1/openings?q=developer&company=Demo&location=Remote&modality=remote&limit=1'
 ```
 
-A resposta de sucesso possui os campos `message` e `data`. Respostas de erro possuem `message` e `errorCode`.
+A listagem retorna `message`, um array `data` e `next_cursor` (string ou `null`). Os campos da vaga preservam nomes PascalCase como `ID`, `Role` e `ExternalID`; filtros podem ser combinados. Passe o cursor da resposta seguinte mantendo os outros filtros. Respostas de erro têm `message` e `errorCode` numérico.
 
 ### Endpoints
 
@@ -190,6 +216,8 @@ Todos os endpoints de vagas usam o prefixo `/api/v1`.
 | `examples/rag/` | Demonstração RAG e seus testes |
 
 ## Testes e integração contínua
+
+Execute `bash scripts/test-postgres.sh` com Docker e OpenSSL para testar atualização, repetição, falha parcial, encerramento e reativação com anúncios sintéticos. Ele cria seu próprio PostgreSQL 17 em memória numa porta aleatória de 127.0.0.1 e o remove ao sair. A suíte comum usa SQLite e só executa esse caso PostgreSQL quando recebe `VAGAS_TEST_PG_PORT` do script.
 
 O [GitHub Actions](https://github.com/PataroLucas/api-vagas/actions) executa os testes Go, `go vet`, os testes do exemplo RAG, o build de Docker e um teste com a API e PostgreSQL, verificando saúde, métricas, criação e listagem de vagas.
 

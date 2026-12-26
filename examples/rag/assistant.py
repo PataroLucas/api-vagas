@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -14,7 +15,9 @@ def retrieve(question, openings, limit=3):
     scored = []
     for opening in openings:
         fields = {key.lower(): value for key, value in opening.items()}
-        score = len(terms & tokens(" ".join(str(fields.get(key, "")) for key in ("role", "company", "location", "remote"))))
+        text = " ".join(str(fields[key]) for key in ("role", "company", "location", "remote")
+                        if fields.get(key) is not None)
+        score = len(terms & tokens(text))
         if score:
             scored.append((score, fields))
     scored.sort(key=lambda item: item[0], reverse=True)
@@ -26,6 +29,29 @@ def json_request(url, payload=None):
                       headers={"Content-Type": "application/json"})
     with urlopen(request, timeout=60) as response:
         return json.load(response)
+
+
+def fetch_openings(api, fetch=json_request):
+    openings = []
+    cursor = None
+    seen = set()
+    while True:
+        query = {"limit": 100}
+        if cursor is not None:
+            query["cursor"] = cursor
+        response = fetch(api.rstrip("/") + "/api/v1/openings?" + urlencode(query))
+        page = response.get("data")
+        if not isinstance(page, list):
+            raise ValueError("API response data must be an array")
+        openings.extend(page)
+        next_cursor = response.get("next_cursor")
+        if next_cursor in (None, ""):
+            return openings
+        next_cursor = str(next_cursor)
+        if next_cursor in seen:
+            raise ValueError("API response cursor cycle detected")
+        seen.add(next_cursor)
+        cursor = next_cursor
 
 
 def answer(question, openings, model, generate=json_request, ollama="http://localhost:11434"):
@@ -49,5 +75,5 @@ if __name__ == "__main__":
     parser.add_argument("--model", required=True)
     parser.add_argument("--api", default="http://localhost:8080")
     args = parser.parse_args()
-    openings = json_request(args.api.rstrip("/") + "/api/v1/openings")["data"]
+    openings = fetch_openings(args.api)
     print(json.dumps(answer(args.question, openings, args.model), ensure_ascii=False, indent=2))

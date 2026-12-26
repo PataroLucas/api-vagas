@@ -18,6 +18,7 @@ import (
 // @Param id query string true "Opening identification"
 // @Success 200 {object} ShowOpeningResponse
 // @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
 // @Router /opening [get]
 func ShowOpeningHandler(ctx *gin.Context) {
@@ -30,6 +31,10 @@ func ShowOpeningHandler(ctx *gin.Context) {
 	opening := schemas.Opening{}
 
 	if err := db.First(&opening, id).Error; err != nil {
+		sendError(ctx, http.StatusNotFound, "opening not found")
+		return
+	}
+	if !opening.Active {
 		sendError(ctx, http.StatusNotFound, "opening not found")
 		return
 	}

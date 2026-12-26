@@ -20,7 +20,10 @@ func Init() error {
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
 		db, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
 		if err == nil {
-			err = db.AutoMigrate(&schemas.Opening{})
+			err = db.AutoMigrate(&schemas.Opening{}, &schemas.BoardSyncState{})
+			if err == nil {
+				err = schemas.BackfillSearchText(db)
+			}
 		}
 	} else {
 		db, err = InitializeSQLite()

@@ -41,11 +41,14 @@ func createOpening(ctx *gin.Context, created chan<- uint) {
 	opening := schemas.Opening{
 		Role:     request.Role,
 		Company:  request.Company,
-		Location: request.Location,
-		Remote:   *request.Remote,
+		Location: &request.Location,
+		Remote:   request.Remote,
 		Link:     request.Link,
-		Salary:   request.Salary,
+		Salary:   &request.Salary,
+		Source:   "manual",
+		Active:   true,
 	}
+	opening.SetSearchText()
 
 	if err := db.Create(&opening).Error; err != nil {
 		logger.Errorf("error creating opening: %v", err)

@@ -66,3 +66,49 @@ func TestCreateOpeningEvents(t *testing.T) {
 		t.Fatalf("event opening ID = %d, database lookup error = %v", id, err)
 	}
 }
+
+func TestExternalOpeningCannotBeEditedOrDeleted(t *testing.T) {
+	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := database.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = connection.Close() })
+	if err := database.AutoMigrate(&schemas.Opening{}); err != nil {
+		t.Fatal(err)
+	}
+	previousDB, previousLogger := db, logger
+	db, logger = database, config.GetLogger("test")
+	t.Cleanup(func() { db, logger = previousDB, previousLogger })
+
+	remote := true
+	salary := int64(120000)
+	opening := schemas.Opening{Role: "Engineer", Company: "Greenhouse", Remote: &remote,
+		Salary: &salary, Link: "https://example.org/1", Source: "greenhouse", Board: stringPointer("greenhouse"),
+		ExternalID: stringPointer("1"), Active: true}
+	if err := database.Create(&opening).Error; err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	router.PUT("/opening", UpdateOpeningHandler)
+	router.DELETE("/opening", DeleteOpeningHandler)
+	put := httptest.NewRecorder()
+	router.ServeHTTP(put, httptest.NewRequest(http.MethodPut, "/opening?id=1", strings.NewReader(`{"role":"Changed"}`)))
+	if put.Code != http.StatusConflict {
+		t.Fatalf("PUT external opening status = %d, body = %s", put.Code, put.Body.String())
+	}
+	remove := httptest.NewRecorder()
+	router.ServeHTTP(remove, httptest.NewRequest(http.MethodDelete, "/opening?id=1", nil))
+	if remove.Code != http.StatusConflict {
+		t.Fatalf("DELETE external opening status = %d, body = %s", remove.Code, remove.Body.String())
+	}
+	var persisted schemas.Opening
+	if err := database.First(&persisted, opening.ID).Error; err != nil || persisted.Role != "Engineer" || persisted.DeletedAt.Valid {
+		t.Fatalf("external row changed: %+v error=%v", persisted, err)
+	}
+}
+
+func stringPointer(value string) *string { return &value }

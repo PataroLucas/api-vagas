@@ -1,6 +1,17 @@
 package handler
 
-import "fmt"
+import (
+	"fmt"
+	"net/url"
+)
+
+func validateWebLink(raw string) error {
+	link, err := url.Parse(raw)
+	if err != nil || (link.Scheme != "https" && link.Scheme != "http") || link.Hostname() == "" || link.User != nil {
+		return fmt.Errorf("link must be an absolute HTTP or HTTPS URL without credentials")
+	}
+	return nil
+}
 
 func errParamIsRequired(name, typ string) error {
 	return fmt.Errorf("param: %s (type: %s) is required", name, typ)
@@ -37,7 +48,7 @@ func (r *CreateOpeningRequest) Validate() error {
 	if r.Salary <= 0 {
 		return errParamIsRequired("salary", "int64")
 	}
-	return nil
+	return validateWebLink(r.Link)
 }
 
 type UpdateOpeningRequest struct {
@@ -50,8 +61,11 @@ type UpdateOpeningRequest struct {
 }
 
 func (r *UpdateOpeningRequest) Validate() error {
+	if r.Link != "" {
+		return validateWebLink(r.Link)
+	}
 	// If any field is provided, the request is truthy
-	if r.Role != "" || r.Company != "" || r.Location != "" || r.Remote != nil || r.Link != "" || r.Salary > 0 {
+	if r.Role != "" || r.Company != "" || r.Location != "" || r.Remote != nil || r.Salary > 0 {
 		return nil
 	}
 	// if non of the fields were provided, return false

@@ -19,6 +19,8 @@ import (
 // @Param id query string true "Opening identification"
 // @Success 200 {object} DeleteOpeningResponse
 // @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
 // @Router /opening [delete]
 func DeleteOpeningHandler(ctx *gin.Context) {
@@ -31,6 +33,10 @@ func DeleteOpeningHandler(ctx *gin.Context) {
 	opening := schemas.Opening{}
 	if err := db.First(&opening, id).Error; err != nil {
 		sendError(ctx, http.StatusNotFound, fmt.Sprintf("opening with id: %d not found", id))
+		return
+	}
+	if opening.Source != "manual" {
+		sendError(ctx, http.StatusConflict, "external opening cannot be deleted")
 		return
 	}
 
