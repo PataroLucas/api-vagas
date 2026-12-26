@@ -160,14 +160,17 @@ docker compose up --build -d --wait
 
 A aplicação utiliza PostgreSQL, migração automática e armazenamento em volume persistente. As credenciais do Compose são para desenvolvimento local.
 
-A execução direta escuta em `127.0.0.1:8080`. Somente o Compose define `VAGAS_CONTAINER=1` para escutar nas interfaces internas do container e publica a porta em `127.0.0.1`. Não use essa variável no host nem execute o container em modo de rede do host. A API aceita endereços locais no cabeçalho Host e bloqueia escritas de navegador de outra origem. O CRUD continua sem autenticação. Use somente em ambiente local confiável, sem túnel ou proxy público.
+A execução direta escuta em `127.0.0.1:8080`. Somente o Compose define `VAGAS_CONTAINER=1` para escutar nas interfaces internas do container e publica a porta em `127.0.0.1`. Não use essa variável no host nem execute o container em modo de rede do host. A API aceita endereços locais no cabeçalho Host e bloqueia escritas de navegador de outra origem. Escritas manuais exigem `Authorization: Bearer <token>` e a variável `VAGAS_ADMIN_TOKEN`; se estiver ausente ou vazia, POST, PUT e DELETE retornam 401 sem gravar. Leituras, health, métricas, Swagger e o comando `sync` não usam esse token. Mantenha a API local; esse token não substitui autenticação de usuários nem TLS para exposição pública.
 
 Para executar em Go com SQLite, sem Docker, instale a versão indicada em `go.mod` e um compilador C para o driver SQLite.
 
 ```bash
 go mod tidy
+export VAGAS_ADMIN_TOKEN="$(openssl rand -hex 32)"
 make run
 ```
+
+Para Compose, exporte `VAGAS_ADMIN_TOKEN` antes de `docker compose up`; o Compose passa a variável ao serviço sem valor padrão. Gere o token fora do repositório e não use `set -x`. Para rotacionar, gere um novo token, atualize o ambiente e reinicie a aplicação/container; o token anterior deixa de funcionar. Para desativar escritas, remova/esvazie a variável e reinicie.
 
 | Recurso | Endereço |
 | --- | --- |
@@ -181,15 +184,18 @@ Cadastre uma vaga fictícia e consulte o catálogo.
 
 ```bash
 curl -fsS -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $VAGAS_ADMIN_TOKEN" \
   -d '{"role":"Developer","company":"Demo","location":"Remote","remote":true,"link":"https://example.org","salary":1000}' \
   http://localhost:8080/api/v1/opening
 
 curl -fsS http://localhost:8080/api/v1/openings
 
 curl -fsS 'http://localhost:8080/api/v1/openings?q=developer&company=Demo&location=Remote&modality=remote&limit=1'
+curl -fsS 'http://localhost:8080/api/v1/openings?q=go+platform&match=all&company=Demo'
+curl -fsS 'http://localhost:8080/api/v1/openings?source=greenhouse&limit=20'
 ```
 
-A listagem retorna `message`, um array `data` e `next_cursor` (string ou `null`). Os campos da vaga preservam nomes PascalCase como `ID`, `Role` e `ExternalID`; filtros podem ser combinados. Passe o cursor da resposta seguinte mantendo os outros filtros. Respostas de erro têm `message` e `errorCode` numérico.
+A listagem retorna `message`, um array `data` e `next_cursor` (string ou `null`). Os campos da vaga preservam nomes PascalCase como `ID`, `Role` e `ExternalID`; filtros podem ser combinados. Passe o cursor da resposta seguinte mantendo os outros filtros. Respostas de erro têm `message` e `errorCode` numérico. A busca `q` existente continua fazendo correspondência literal de substring em cargo ou empresa. Opcionalmente, `match=all` exige `q` e procura cada termo separado por espaços; cada termo pode aparecer no cargo ou na empresa, inclusive em campos diferentes. São aceitos de 1 a 8 termos. Outros valores de `match`, parâmetros repetidos e mais de 8 termos retornam 400. `%`, `_` e barra invertida em `q` são tratados literalmente. O filtro opcional `source` aceita `manual` ou `greenhouse`; sem ele, ambas as origens aparecem. Valor vazio, desconhecido ou repetido retorna 400. `source` combina com `match`, demais filtros e cursor.
 
 ### Endpoints
 

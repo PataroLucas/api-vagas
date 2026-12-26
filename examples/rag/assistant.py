@@ -31,12 +31,21 @@ def json_request(url, payload=None):
         return json.load(response)
 
 
-def fetch_openings(api, fetch=json_request):
+def fetch_openings(api, fetch=json_request, q=None, match=None, source=None):
+    if match is not None and q is None:
+        raise ValueError("--match requires --q")
     openings = []
     cursor = None
     seen = set()
+    filters = {"limit": 100}
+    if q is not None:
+        filters["q"] = q
+    if match is not None:
+        filters["match"] = match
+    if source is not None:
+        filters["source"] = source
     while True:
-        query = {"limit": 100}
+        query = dict(filters)
         if cursor is not None:
             query["cursor"] = cursor
         response = fetch(api.rstrip("/") + "/api/v1/openings?" + urlencode(query))
@@ -74,6 +83,11 @@ if __name__ == "__main__":
     parser.add_argument("question")
     parser.add_argument("--model", required=True)
     parser.add_argument("--api", default="http://localhost:8080")
+    parser.add_argument("--q", help="Literal search text sent to the openings API")
+    parser.add_argument("--match", choices=("all",), help="Require every q term to match")
+    parser.add_argument("--source", choices=("manual", "greenhouse"), help="Filter by opening source")
     args = parser.parse_args()
-    openings = fetch_openings(args.api)
+    if args.match is not None and args.q is None:
+        parser.error("--match requires --q")
+    openings = fetch_openings(args.api, q=args.q, match=args.match, source=args.source)
     print(json.dumps(answer(args.question, openings, args.model), ensure_ascii=False, indent=2))

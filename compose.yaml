@@ -16,6 +16,7 @@ services:
     build: .
     environment:
       VAGAS_CONTAINER: "1"
+      VAGAS_ADMIN_TOKEN: ${VAGAS_ADMIN_TOKEN:-}
       DATABASE_URL: postgres://vagas:vagas-dev@postgres:5432/vagas?sslmode=disable
     depends_on:
       postgres:

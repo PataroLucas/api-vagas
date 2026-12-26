@@ -16,6 +16,11 @@ import (
 
 var logger *config.Logger
 
+// @securityDefinitions.apikey AdminBearer
+// @in header
+// @name Authorization
+// @description Use a Bearer token configured with VAGAS_ADMIN_TOKEN. Manual writes are disabled when the variable is empty.
+
 func main() {
 	if code := run(os.Args[1:]); code != 0 {
 		os.Exit(code)

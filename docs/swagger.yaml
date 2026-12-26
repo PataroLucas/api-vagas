@@ -145,6 +145,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -157,6 +161,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - AdminBearer: []
       summary: Delete Opening
       tags:
       - Openings
@@ -214,10 +220,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - AdminBearer: []
       summary: Create Opening
       tags:
       - Openings
@@ -248,6 +260,10 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -260,6 +276,8 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - AdminBearer: []
       summary: Update Opening
       tags:
       - Openings
@@ -270,6 +288,15 @@ paths:
       - description: Substring of role or company
         in: query
         name: q
+        type: string
+      - description: 'Optional search mode: all requires q and matches every space-separated
+          term in role or company (maximum 8)'
+        in: query
+        name: match
+        type: string
+      - description: 'Opening source: manual or greenhouse'
+        in: query
+        name: source
         type: string
       - description: Exact company
         in: query
@@ -321,4 +348,11 @@ paths:
       summary: List Openings
       tags:
       - Openings
+securityDefinitions:
+  AdminBearer:
+    description: Use a Bearer token configured with VAGAS_ADMIN_TOKEN. Manual writes
+      are disabled when the variable is empty.
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

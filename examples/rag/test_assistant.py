@@ -1,4 +1,5 @@
 import unittest
+from urllib.parse import parse_qs, urlparse
 from assistant import answer, fetch_openings, retrieve
 
 
@@ -54,6 +55,30 @@ class RagTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cursor cycle"):
             fetch_openings("http://api.example", fetch)
         self.assertEqual(2, len(calls))
+
+    def test_fetch_openings_preserves_search_filters_on_every_page(self):
+        requests = []
+
+        def fetch(url):
+            requests.append(url)
+            if len(requests) == 1:
+                return {"data": [{"ID": 9}], "next_cursor": "9"}
+            return {"data": [{"ID": 6}], "next_cursor": None}
+
+        jobs = fetch_openings("http://api.example", fetch, q="go & platform", match="all", source="greenhouse")
+        self.assertEqual([9, 6], [job["ID"] for job in jobs])
+        first = parse_qs(urlparse(requests[0]).query)
+        second = parse_qs(urlparse(requests[1]).query)
+        expected = {"limit": ["100"], "q": ["go & platform"], "match": ["all"], "source": ["greenhouse"]}
+        self.assertEqual(expected, first)
+        self.assertEqual({**expected, "cursor": ["9"]}, second)
+        self.assertIn("q=go+%26+platform", requests[0])
+
+    def test_fetch_openings_rejects_match_without_q_before_fetch(self):
+        calls = []
+        with self.assertRaisesRegex(ValueError, "requires --q"):
+            fetch_openings("http://api.example", lambda url: calls.append(url), match="all")
+        self.assertEqual([], calls)
 
 
 if __name__ == "__main__":

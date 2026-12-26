@@ -15,6 +15,7 @@ import (
 // @Tags Openings
 // @Accept json
 // @Produce json
+// @Security AdminBearer
 // @Param id query string true "Opening Identification"
 // @Param opening body UpdateOpeningRequest true "Opening data to Update"
 // @Success 200 {object} UpdateOpeningResponse
@@ -22,8 +23,12 @@ import (
 // @Failure 404 {object} ErrorResponse
 // @Failure 409 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
 // @Router /opening [put]
 func UpdateOpeningHandler(ctx *gin.Context) {
+	if !requireAdminToken(ctx) {
+		return
+	}
 	id, parseErr := strconv.ParseUint(ctx.Query("id"), 10, 64)
 	if parseErr != nil || id == 0 {
 		sendError(ctx, http.StatusBadRequest, errParamIsRequired("id",

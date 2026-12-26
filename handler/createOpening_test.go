@@ -14,6 +14,7 @@ import (
 )
 
 func TestCreateOpeningEvents(t *testing.T) {
+	t.Setenv("VAGAS_ADMIN_TOKEN", "test-admin-token")
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +38,7 @@ func TestCreateOpeningEvents(t *testing.T) {
 	post := func(body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/opening", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer test-admin-token")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, req)
 		return response
@@ -68,6 +70,7 @@ func TestCreateOpeningEvents(t *testing.T) {
 }
 
 func TestExternalOpeningCannotBeEditedOrDeleted(t *testing.T) {
+	t.Setenv("VAGAS_ADMIN_TOKEN", "test-admin-token")
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -95,15 +98,19 @@ func TestExternalOpeningCannotBeEditedOrDeleted(t *testing.T) {
 	router := gin.New()
 	router.PUT("/opening", UpdateOpeningHandler)
 	router.DELETE("/opening", DeleteOpeningHandler)
-	put := httptest.NewRecorder()
-	router.ServeHTTP(put, httptest.NewRequest(http.MethodPut, "/opening?id=1", strings.NewReader(`{"role":"Changed"}`)))
-	if put.Code != http.StatusConflict {
-		t.Fatalf("PUT external opening status = %d, body = %s", put.Code, put.Body.String())
+	put := httptest.NewRequest(http.MethodPut, "/opening?id=1", strings.NewReader(`{"role":"Changed"}`))
+	put.Header.Set("Authorization", "Bearer test-admin-token")
+	putResponse := httptest.NewRecorder()
+	router.ServeHTTP(putResponse, put)
+	if putResponse.Code != http.StatusConflict {
+		t.Fatalf("PUT external opening status = %d, body = %s", putResponse.Code, putResponse.Body.String())
 	}
-	remove := httptest.NewRecorder()
-	router.ServeHTTP(remove, httptest.NewRequest(http.MethodDelete, "/opening?id=1", nil))
-	if remove.Code != http.StatusConflict {
-		t.Fatalf("DELETE external opening status = %d, body = %s", remove.Code, remove.Body.String())
+	removeRequest := httptest.NewRequest(http.MethodDelete, "/opening?id=1", nil)
+	removeRequest.Header.Set("Authorization", "Bearer test-admin-token")
+	removeResponse := httptest.NewRecorder()
+	router.ServeHTTP(removeResponse, removeRequest)
+	if removeResponse.Code != http.StatusConflict {
+		t.Fatalf("DELETE external opening status = %d, body = %s", removeResponse.Code, removeResponse.Body.String())
 	}
 	var persisted schemas.Opening
 	if err := database.First(&persisted, opening.ID).Error; err != nil || persisted.Role != "Engineer" || persisted.DeletedAt.Valid {

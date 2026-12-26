@@ -17,14 +17,15 @@ const maxOpeningLimit = 100
 
 var openingQueryParameters = map[string]bool{
 	"q": true, "company": true, "location": true, "modality": true,
-	"seniority": true, "from": true, "to": true, "limit": true, "cursor": true,
+	"seniority": true, "from": true, "to": true, "limit": true, "cursor": true, "match": true, "source": true,
 }
 
 type openingQuery struct {
-	q, company, location, modality, seniority string
-	from, to                                  *time.Time
-	limit                                     int
-	cursor                                    uint64
+	q, match, source, company, location, modality, seniority string
+	terms                                                    []string
+	from, to                                                 *time.Time
+	limit                                                    int
+	cursor                                                   uint64
 }
 
 // @BasePath /api/v1
@@ -33,6 +34,8 @@ type openingQuery struct {
 // @Tags Openings
 // @Produce json
 // @Param q query string false "Substring of role or company"
+// @Param match query string false "Optional search mode: all requires q and matches every space-separated term in role or company (maximum 8)"
+// @Param source query string false "Opening source: manual or greenhouse"
 // @Param company query string false "Exact company"
 // @Param location query string false "Location substring"
 // @Param modality query string false "remote, hybrid, onsite, or unknown"
@@ -52,9 +55,17 @@ func ListOpeningHandler(ctx *gin.Context) {
 		return
 	}
 	statement := db.Model(&schemas.Opening{}).Where("active = ?", true)
-	if query.q != "" {
+	if query.match == "all" {
+		for _, term := range query.terms {
+			pattern := "%" + escapeLike(term) + "%"
+			statement = statement.Where(`(role_normalized LIKE ? ESCAPE '\' OR company_normalized LIKE ? ESCAPE '\')`, pattern, pattern)
+		}
+	} else if query.q != "" {
 		pattern := "%" + escapeLike(query.q) + "%"
 		statement = statement.Where(`(role_normalized LIKE ? ESCAPE '\' OR company_normalized LIKE ? ESCAPE '\')`, pattern, pattern)
+	}
+	if query.source != "" {
+		statement = statement.Where("source = ?", query.source)
 	}
 	if query.company != "" {
 		statement = statement.Where("company_normalized = ?", query.company)
@@ -131,6 +142,27 @@ func parseOpeningQuery(values url.Values) (openingQuery, error) {
 	var err error
 	if query.q, err = readText("q"); err != nil {
 		return openingQuery{}, err
+	}
+	if query.match, err = readText("match"); err != nil {
+		return openingQuery{}, err
+	}
+	if query.match != "" && query.match != "all" {
+		return openingQuery{}, invalidQuery("invalid match mode")
+	}
+	if query.source, err = readText("source"); err != nil {
+		return openingQuery{}, err
+	}
+	if query.source != "" && query.source != "manual" && query.source != "greenhouse" {
+		return openingQuery{}, invalidQuery("invalid source")
+	}
+	if query.match == "all" {
+		if query.q == "" {
+			return openingQuery{}, invalidQuery("match=all requires q")
+		}
+		query.terms = strings.Fields(query.q)
+		if len(query.terms) == 0 || len(query.terms) > 8 {
+			return openingQuery{}, invalidQuery("match=all requires 1-8 terms")
+		}
 	}
 	if query.company, err = readText("company"); err != nil {
 		return openingQuery{}, err

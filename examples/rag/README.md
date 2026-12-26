@@ -13,5 +13,15 @@ python examples/rag/assistant.py "Desenvolvedor Go remoto" --model NOME_DO_MODEL
 cd examples/rag
 python -m unittest
 ```
+
+É possível passar filtros explícitos à API. `--q` não é inferido da pergunta; `--match all` exige `--q`. Os filtros são repetidos em cada página enquanto o cursor avança:
+
+```bash
+python examples/rag/assistant.py "Quais vagas combinam?" --model NOME_DO_MODELO \
+  --q "go platform" --match all --source greenhouse
+```
+
+`--source` aceita `manual` ou `greenhouse`. Sem as opções, o cliente mantém a consulta anterior com `limit=100` e percorre todas as páginas.
+
 Os testes verificam recuperação, paginação e ciclos de cursor, fontes e encaminhamento do
 contexto para o gerador com modelo simulado.

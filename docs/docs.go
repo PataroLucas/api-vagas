@@ -65,6 +65,11 @@ const docTemplate = `{
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
                 "description": "Update a job opening",
                 "consumes": [
                     "application/json"
@@ -107,6 +112,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
                         "schema": {
@@ -128,6 +139,11 @@ const docTemplate = `{
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
                 "description": "Create a new job opening",
                 "consumes": [
                     "application/json"
@@ -163,6 +179,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -172,6 +194,11 @@ const docTemplate = `{
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
                 "description": "Delete a job opening",
                 "consumes": [
                     "application/json"
@@ -201,6 +228,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
@@ -241,6 +274,18 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Substring of role or company",
                         "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional search mode: all requires q and matches every space-separated term in role or company (maximum 8)",
+                        "name": "match",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opening source: manual or greenhouse",
+                        "name": "source",
                         "in": "query"
                     },
                     {
@@ -501,6 +546,14 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        }
+    },
+    "securityDefinitions": {
+        "AdminBearer": {
+            "description": "Use a Bearer token configured with VAGAS_ADMIN_TOKEN. Manual writes are disabled when the variable is empty.",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`
