@@ -8,11 +8,113 @@ API REST de gestão e descoberta de oportunidades em Go. Mantém vagas manuais e
 
 ## Como funciona
 
-O cliente envia uma requisição HTTP com os dados de uma vaga. O Gin encaminha a chamada ao handler responsável, que valida a entrada e utiliza GORM para persistir ou consultar o registro. A API retorna uma resposta JSON.
+1. **Cadastro manual.** A API valida os dados da vaga e grava no catálogo. Para criar, editar ou excluir, o cliente precisa apresentar o token administrativo.
+2. **Importação Greenhouse.** O comando `sync` lê um quadro por vez e atualiza o catálogo pelo ID externo. A origem e o link do anúncio ficam disponíveis na API.
+3. **Consulta.** A API lista vagas ativas com filtros, busca e paginação. O cliente RAG usa essa mesma listagem e apresenta as vagas recuperadas como fontes.
 
 ![Fluxo visual de cadastro de uma vaga desde a requisição até o banco](assets/cadastro-vaga.svg)
 
-O exemplo usa PostgreSQL em Docker. Quando a variável `DATABASE_URL` está ausente, a inicialização utiliza o SQLite local.
+O Gin recebe as requisições e o GORM persiste os registros. Com Docker Compose, a API usa PostgreSQL. Na execução direta, quando `DATABASE_URL` está ausente, o banco é o SQLite em `db/main.db` no diretório de execução.
+
+## Executar localmente
+
+### Opção 1 — Docker Compose e PostgreSQL
+
+Na raiz do repositório, use Docker, Compose e OpenSSL. Gere o token e suba a API no mesmo terminal em que pretende rodar as consultas abaixo.
+
+```bash
+export VAGAS_ADMIN_TOKEN="$(openssl rand -hex 32)"
+docker compose up --build -d --wait
+curl -q --noproxy '*' -fsS http://127.0.0.1:8080/health
+```
+
+A API migra o banco ao iniciar. O Compose guarda os dados em um volume e publica a API em `127.0.0.1:8080`. Se a porta estiver ocupada, defina `API_PORT` antes de subir e ajuste as URLs. Para encerrar e preservar os dados, rode `docker compose down`.
+
+### Opção 2 — Go e SQLite
+
+Use a versão do Go indicada em [go.mod](go.mod), um compilador C para o SQLite e OpenSSL. Rode na raiz do repositório. A API fica em primeiro plano; use outro terminal para consultar, ou `Ctrl+C` para encerrar.
+
+```bash
+unset DATABASE_URL VAGAS_CONTAINER
+export VAGAS_ADMIN_TOKEN="$(openssl rand -hex 32)"
+go run .
+```
+
+O processo escuta em `127.0.0.1:8080`. Para executar os exemplos de escrita em outro terminal, use o mesmo valor de `VAGAS_ADMIN_TOKEN` definido ao iniciar a API. Quando esse valor está vazio na API, `POST`, `PUT` e `DELETE` retornam `401`. Consultas, Swagger, health e métricas continuam disponíveis. Para trocar o token, atualize a variável e reinicie a API ou recrie o serviço do Compose. Use o catálogo em loopback.
+
+| Recurso | Endereço |
+| --- | --- |
+| Swagger UI | [localhost:8080/swagger/index.html](http://localhost:8080/swagger/index.html) |
+| Health check | [localhost:8080/health](http://localhost:8080/health) |
+| Métricas HTTP | [localhost:8080/metrics](http://localhost:8080/metrics) |
+
+## Exemplo prático da API
+
+Cadastre uma vaga fictícia e consulte o catálogo.
+
+```bash
+curl -q --noproxy '*' -fsS -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $VAGAS_ADMIN_TOKEN" \
+  -d '{"role":"Go Developer","company":"Demo Platform","location":"Remote","remote":true,"link":"https://example.org/jobs/go","salary":1000}' \
+  http://127.0.0.1:8080/api/v1/opening
+
+curl -q --noproxy '*' -fsS --get 'http://127.0.0.1:8080/api/v1/openings' \
+  --data-urlencode 'q=go platform' \
+  --data-urlencode 'match=all' \
+  --data-urlencode 'source=manual' \
+  --data-urlencode 'limit=20'
+```
+
+O exemplo encontra `go` no cargo e `platform` na empresa. Sem `match=all`, `q` é procurado como trecho literal em um dos campos. O modo `all` exige de 1 a 8 termos. Os filtros podem ser combinados com `company`, `location`, `modality`, `seniority` e datas de publicação (`from` e `to`). Sem `source`, a API mostra ambas as origens.
+
+A resposta inclui `data`, com campos como `ID`, `Role` e `Source`, e `next_cursor`. Se o cursor for uma string, repita a consulta com `cursor=<valor>` e os mesmos filtros. `null` indica o fim. Parâmetros vazios, repetidos ou inválidos recebem `400`.
+
+### Endpoints
+
+Todos os endpoints de vagas usam o prefixo `/api/v1`.
+
+| Método | Rota | Operação |
+| --- | --- | --- |
+| POST | `/opening` | Cadastrar vaga |
+| GET | `/opening?id=<id>` | Consultar vaga |
+| GET | `/openings` | Listar vagas |
+| PUT | `/opening?id=<id>` | Atualizar vaga |
+| DELETE | `/opening?id=<id>` | Excluir vaga |
+
+## Importar quadro Greenhouse
+
+Defina `GH_BOARD` como o identificador público do quadro que você tem autorização para usar. Em `GH_COMPANY`, informe o nome da empresa que deve aparecer no catálogo. Execute o comando a partir do mesmo diretório e com a mesma configuração de banco da API.
+
+```bash
+GH_BOARD=seu-quadro GH_COMPANY='Sua empresa' go run . sync
+```
+
+Para usar o PostgreSQL do Compose, suba o projeto e rode `docker compose run --rm -e GH_BOARD=seu-quadro -e GH_COMPANY='Sua empresa' api sync`. Depois consulte `GET /api/v1/openings?source=greenhouse`. Em caso de `429`, espere o prazo informado antes de tentar de novo.
+
+O comando imprime um resumo JSON com total, criadas, atualizadas, inalteradas, reativadas e encerradas. HTTP 429 retorna `Retry-After` no erro e não repete a consulta automaticamente. Um snapshot vazio é recusado para proteger o catálogo. Acesso público ao endpoint não concede por si só direito de republicar; mantenha só metadados mínimos, atribuição/origem e link do anúncio. O teste local usa respostas sintéticas e não representa vagas reais.
+
+## Consulta de vagas com IA generativa (RAG)
+
+O [exemplo em Python](examples/rag) percorre todas as páginas de `/openings` por `next_cursor`, recupera dados do catálogo e gera resposta com um modelo local via Ollama. As vagas recuperadas são retornadas como fontes; valores nulos são ignorados na busca.
+
+```mermaid
+flowchart LR
+    question["Pergunta do usuário"] --> search["Recuperação lexical"]
+    api["GET /api/v1/openings"] --> search
+    search -->|"Até 3 vagas relevantes"| prompt["Contexto com fontes"]
+    prompt --> ollama["Ollama · modelo local"]
+    ollama --> response["Resposta e registros de origem"]
+    search -->|"Sem resultados"| empty["Retorno sem geração"]
+```
+
+Os testes cobrem recuperação e construção do contexto com um gerador simulado. A execução com o modelo depende da instalação local do Ollama e de um modelo disponível.
+
+Com a API e o Ollama rodando, use um modelo que já esteja instalado. O exemplo utiliza a vaga manual criada acima.
+
+```bash
+python3 examples/rag/assistant.py 'Quais vagas Go estão disponíveis?' \
+  --model NOME_DO_MODELO --q 'go platform' --match all --source manual
+```
 
 ## Arquitetura
 
@@ -121,94 +223,6 @@ sequenceDiagram
     end
 ```
 
-## Consulta de vagas com IA generativa (RAG)
-
-O [exemplo em Python](examples/rag) percorre todas as páginas de `/openings` por `next_cursor`, recupera dados do catálogo e gera resposta com um modelo local via Ollama. As vagas recuperadas são retornadas como fontes; valores nulos são ignorados na busca.
-
-```mermaid
-flowchart LR
-    question["Pergunta do usuário"] --> search["Recuperação lexical"]
-    api["GET /api/v1/openings"] --> search
-    search -->|"Até 3 vagas relevantes"| prompt["Contexto com fontes"]
-    prompt --> ollama["Ollama · modelo local"]
-    ollama --> response["Resposta e registros de origem"]
-    search -->|"Sem resultados"| empty["Retorno sem geração"]
-```
-
-Os testes cobrem recuperação e construção do contexto com um gerador simulado. A execução com o modelo depende da instalação local do Ollama e de um modelo disponível.
-
-## Importar quadro Greenhouse
-
-Configure o quadro que você tem autorização para consultar e sincronize pelo mesmo banco que a API usa:
-
-```bash
-GH_BOARD=greenhouse GH_COMPANY=Greenhouse go run . sync
-GH_BOARD=greenhouse GH_COMPANY=Greenhouse go run . sync
-```
-
-Para importar no PostgreSQL do Compose em vez do SQLite local, suba o projeto e use `docker compose run --rm -e GH_BOARD=greenhouse -e GH_COMPANY=Greenhouse api sync`. No cron, após confirmar a autorização do quadro, um exemplo diário é `15 8 * * * cd /caminho/api-vagas && docker compose run --rm -e GH_BOARD=greenhouse -e GH_COMPANY=Greenhouse api sync`. Verifique o prazo indicado em caso de 429 antes da próxima execução. Para buscar anúncios que mencionem o Brasil, tente o quadro autorizado `gitlab` com empresa `GitLab` e consulte `/api/v1/openings?company=GitLab&location=Brazil`. A disponibilidade varia.
-
-O comando imprime um resumo JSON com total, criadas, atualizadas, inalteradas, reativadas e encerradas. HTTP 429 retorna `Retry-After` no erro e não repete a consulta automaticamente. Um snapshot vazio é recusado para proteger o catálogo. Acesso público ao endpoint não concede por si só direito de republicar; mantenha só metadados mínimos, atribuição/origem e link do anúncio. O teste local usa respostas sintéticas e não representa vagas reais.
-
-## Executar localmente
-
-Com Docker e Compose:
-
-```bash
-docker compose up --build -d --wait
-```
-
-A aplicação utiliza PostgreSQL, migração automática e armazenamento em volume persistente. As credenciais do Compose são para desenvolvimento local.
-
-A execução direta escuta em `127.0.0.1:8080`. Somente o Compose define `VAGAS_CONTAINER=1` para escutar nas interfaces internas do container e publica a porta em `127.0.0.1`. Não use essa variável no host nem execute o container em modo de rede do host. A API aceita endereços locais no cabeçalho Host e bloqueia escritas de navegador de outra origem. Escritas manuais exigem `Authorization: Bearer <token>` e a variável `VAGAS_ADMIN_TOKEN`; se estiver ausente ou vazia, POST, PUT e DELETE retornam 401 sem gravar. Leituras, health, métricas, Swagger e o comando `sync` não usam esse token. Mantenha a API local; esse token não substitui autenticação de usuários nem TLS para exposição pública.
-
-Para executar em Go com SQLite, sem Docker, instale a versão indicada em `go.mod` e um compilador C para o driver SQLite.
-
-```bash
-go mod tidy
-export VAGAS_ADMIN_TOKEN="$(openssl rand -hex 32)"
-make run
-```
-
-Para Compose, exporte `VAGAS_ADMIN_TOKEN` antes de `docker compose up`; o Compose passa a variável ao serviço sem valor padrão. Gere o token fora do repositório e não use `set -x`. Para rotacionar, gere um novo token, atualize o ambiente e reinicie a aplicação/container; o token anterior deixa de funcionar. Para desativar escritas, remova/esvazie a variável e reinicie.
-
-| Recurso | Endereço |
-| --- | --- |
-| Swagger UI | [localhost:8080/swagger/index.html](http://localhost:8080/swagger/index.html) |
-| Health check | [localhost:8080/health](http://localhost:8080/health) |
-| Métricas HTTP | [localhost:8080/metrics](http://localhost:8080/metrics) |
-
-## Exemplo prático da API
-
-Cadastre uma vaga fictícia e consulte o catálogo.
-
-```bash
-curl -fsS -H 'Content-Type: application/json' \
-  -H "Authorization: Bearer $VAGAS_ADMIN_TOKEN" \
-  -d '{"role":"Developer","company":"Demo","location":"Remote","remote":true,"link":"https://example.org","salary":1000}' \
-  http://localhost:8080/api/v1/opening
-
-curl -fsS http://localhost:8080/api/v1/openings
-
-curl -fsS 'http://localhost:8080/api/v1/openings?q=developer&company=Demo&location=Remote&modality=remote&limit=1'
-curl -fsS 'http://localhost:8080/api/v1/openings?q=go+platform&match=all&company=Demo'
-curl -fsS 'http://localhost:8080/api/v1/openings?source=greenhouse&limit=20'
-```
-
-A listagem retorna `message`, um array `data` e `next_cursor` (string ou `null`). Os campos da vaga preservam nomes PascalCase como `ID`, `Role` e `ExternalID`; filtros podem ser combinados. Passe o cursor da resposta seguinte mantendo os outros filtros. Respostas de erro têm `message` e `errorCode` numérico. A busca `q` existente continua fazendo correspondência literal de substring em cargo ou empresa. Opcionalmente, `match=all` exige `q` e procura cada termo separado por espaços; cada termo pode aparecer no cargo ou na empresa, inclusive em campos diferentes. São aceitos de 1 a 8 termos. Outros valores de `match`, parâmetros repetidos e mais de 8 termos retornam 400. `%`, `_` e barra invertida em `q` são tratados literalmente. O filtro opcional `source` aceita `manual` ou `greenhouse`; sem ele, ambas as origens aparecem. Valor vazio, desconhecido ou repetido retorna 400. `source` combina com `match`, demais filtros e cursor.
-
-### Endpoints
-
-Todos os endpoints de vagas usam o prefixo `/api/v1`.
-
-| Método | Rota | Operação |
-| --- | --- | --- |
-| POST | `/opening` | Cadastrar vaga |
-| GET | `/opening?id=<id>` | Consultar vaga |
-| GET | `/openings` | Listar vagas |
-| PUT | `/opening?id=<id>` | Atualizar vaga |
-| DELETE | `/opening?id=<id>` | Excluir vaga |
-
 ## Estrutura do projeto
 
 | Diretório | Conteúdo |
@@ -217,6 +231,7 @@ Todos os endpoints de vagas usam o prefixo `/api/v1`.
 | `router/` | Rotas, ciclo de vida do servidor e métricas |
 | `handler/` | Operações CRUD, validação, respostas e testes |
 | `schemas/` | Modelo de vaga |
+| `greenhouse/` e `syncer/` | Leitura do quadro e atualização do catálogo a partir do snapshot |
 | `docs/` | Swagger gerado |
 | `assets/` | Diagrama visual de cadastro de vaga |
 | `examples/rag/` | Demonstração RAG e seus testes |
@@ -224,6 +239,8 @@ Todos os endpoints de vagas usam o prefixo `/api/v1`.
 ## Testes e integração contínua
 
 Execute `bash scripts/test-postgres.sh` com Docker e OpenSSL para testar atualização, repetição, falha parcial, encerramento e reativação com anúncios sintéticos. Ele cria seu próprio PostgreSQL 17 em memória numa porta aleatória de 127.0.0.1 e o remove ao sair. A suíte comum usa SQLite e só executa esse caso PostgreSQL quando recebe `VAGAS_TEST_PG_PORT` do script.
+
+Na primeira sincronização, o GORM pode registrar `record not found` ao procurar uma vaga que ainda será inserida. Use o resultado `PASS` ou `FAIL` do teste para verificar a execução.
 
 O [GitHub Actions](https://github.com/PataroLucas/api-vagas/actions) roda a cada push e pull request. Valida Go, `go vet`, RAG, Swagger regenerado e a API em Docker com PostgreSQL descartável, incluindo token, busca e filtro de origem. Após os testes, disponibiliza o binário Linux `api-vagas-linux` como artefato da execução.
 
