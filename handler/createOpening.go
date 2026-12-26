@@ -9,6 +9,9 @@ import (
 
 func CreateOpeningHandler(created chan<- uint) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
+		if !requireAdminToken(ctx) {
+			return
+		}
 		createOpening(ctx, created)
 	}
 }
@@ -20,10 +23,12 @@ func CreateOpeningHandler(created chan<- uint) gin.HandlerFunc {
 // @Tags Openings
 // @Accept json
 // @Produce json
+// @Security AdminBearer
 // @Param request body CreateOpeningRequest true "Request body"
 // @Success 200 {object} CreateOpeningResponse
 // @Failure 400 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
 // @Router /opening [post]
 func createOpening(ctx *gin.Context, created chan<- uint) {
 	request := CreateOpeningRequest{}
@@ -41,11 +46,14 @@ func createOpening(ctx *gin.Context, created chan<- uint) {
 	opening := schemas.Opening{
 		Role:     request.Role,
 		Company:  request.Company,
-		Location: request.Location,
-		Remote:   *request.Remote,
+		Location: &request.Location,
+		Remote:   request.Remote,
 		Link:     request.Link,
-		Salary:   request.Salary,
+		Salary:   &request.Salary,
+		Source:   "manual",
+		Active:   true,
 	}
+	opening.SetSearchText()
 
 	if err := db.Create(&opening).Error; err != nil {
 		logger.Errorf("error creating opening: %v", err)

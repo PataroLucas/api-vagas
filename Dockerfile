@@ -5,7 +5,12 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=1 go build -o /api-vagas .
 FROM debian:bookworm-slim
-RUN useradd --create-home app && mkdir /app && chown app /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home app \
+    && mkdir /app \
+    && chown app /app
 COPY --from=build /api-vagas /usr/local/bin/api-vagas
 WORKDIR /app
 USER app

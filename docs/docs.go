@@ -50,6 +50,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -59,6 +65,11 @@ const docTemplate = `{
                 }
             },
             "put": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
                 "description": "Update a job opening",
                 "consumes": [
                     "application/json"
@@ -89,14 +100,32 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/handler.UpdateOpeningResponse"
+                        }
+                    },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
@@ -110,6 +139,11 @@ const docTemplate = `{
                 }
             },
             "post": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
                 "description": "Create a new job opening",
                 "consumes": [
                     "application/json"
@@ -145,6 +179,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -154,6 +194,11 @@ const docTemplate = `{
                 }
             },
             "delete": {
+                "security": [
+                    {
+                        "AdminBearer": []
+                    }
+                ],
                 "description": "Delete a job opening",
                 "consumes": [
                     "application/json"
@@ -187,6 +232,24 @@ const docTemplate = `{
                             "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -198,10 +261,7 @@ const docTemplate = `{
         },
         "/openings": {
             "get": {
-                "description": "List all job openings",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "List active openings with combined filters and an ID cursor",
                 "produces": [
                     "application/json"
                 ],
@@ -209,11 +269,85 @@ const docTemplate = `{
                     "Openings"
                 ],
                 "summary": "List Openings",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Substring of role or company",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional search mode: all requires q and matches every space-separated term in role or company (maximum 8)",
+                        "name": "match",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opening source: manual or greenhouse",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exact company",
+                        "name": "company",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Location substring",
+                        "name": "location",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "remote, hybrid, onsite, or unknown",
+                        "name": "modality",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "junior, mid, senior, lead, or unknown",
+                        "name": "seniority",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Published on or after YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Published on or before YYYY-MM-DD",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Results per page, 1-100 (default 20)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Last ID from the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/handler.ListOpeningsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
                         }
                     },
                     "500": {
@@ -276,7 +410,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "errorCode": {
-                    "type": "string"
+                    "type": "integer"
                 },
                 "message": {
                     "type": "string"
@@ -293,6 +427,9 @@ const docTemplate = `{
                     }
                 },
                 "message": {
+                    "type": "string"
+                },
+                "next_cursor": {
                     "type": "string"
                 }
             }
@@ -331,40 +468,92 @@ const docTemplate = `{
                 }
             }
         },
-        "schemas.OpeningResponse": {
+        "handler.UpdateOpeningResponse": {
             "type": "object",
             "properties": {
-                "company": {
-                    "type": "string"
+                "data": {
+                    "$ref": "#/definitions/schemas.OpeningResponse"
                 },
-                "createdAt": {
-                    "type": "string"
-                },
-                "deletedAt": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "link": {
-                    "type": "string"
-                },
-                "location": {
-                    "type": "string"
-                },
-                "remote": {
-                    "type": "boolean"
-                },
-                "role": {
-                    "type": "string"
-                },
-                "salary": {
-                    "type": "integer"
-                },
-                "updatedAt": {
+                "message": {
                     "type": "string"
                 }
             }
+        },
+        "schemas.OpeningResponse": {
+            "type": "object",
+            "properties": {
+                "Active": {
+                    "type": "boolean"
+                },
+                "Board": {
+                    "type": "string"
+                },
+                "ClosedAt": {
+                    "type": "string"
+                },
+                "Company": {
+                    "type": "string"
+                },
+                "CreatedAt": {
+                    "type": "string"
+                },
+                "DeletedAt": {
+                    "type": "string"
+                },
+                "ExternalID": {
+                    "type": "string"
+                },
+                "FirstSeenAt": {
+                    "type": "string"
+                },
+                "ID": {
+                    "type": "integer"
+                },
+                "LastSeenAt": {
+                    "type": "string"
+                },
+                "Link": {
+                    "type": "string"
+                },
+                "Location": {
+                    "type": "string"
+                },
+                "Modality": {
+                    "type": "string"
+                },
+                "PublishedAt": {
+                    "type": "string"
+                },
+                "Remote": {
+                    "type": "boolean"
+                },
+                "Role": {
+                    "type": "string"
+                },
+                "Salary": {
+                    "type": "integer"
+                },
+                "Seniority": {
+                    "type": "string"
+                },
+                "Source": {
+                    "type": "string"
+                },
+                "SourceUpdatedAt": {
+                    "type": "string"
+                },
+                "UpdatedAt": {
+                    "type": "string"
+                }
+            }
+        }
+    },
+    "securityDefinitions": {
+        "AdminBearer": {
+            "description": "Use a Bearer token configured with VAGAS_ADMIN_TOKEN. Manual writes are disabled when the variable is empty.",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         }
     }
 }`

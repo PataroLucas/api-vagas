@@ -5,20 +5,48 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/PataroLucas/api-vagas/config"
 	"github.com/gin-gonic/gin"
 )
 
+func newServer(handler http.Handler) *http.Server {
+	addr := "127.0.0.1:8080"
+	if os.Getenv("VAGAS_CONTAINER") == "1" {
+		// Compose publishes the container port exclusively on host loopback.
+		addr = "0.0.0.0:8080"
+	}
+	protected := http.NewCrossOriginProtection().Handler(handler)
+	return &http.Server{
+		Addr: addr,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			host := r.Host
+			if name, _, err := net.SplitHostPort(host); err == nil {
+				host = name
+			}
+			if !strings.EqualFold(host, "localhost") && host != "127.0.0.1" && host != "::1" {
+				http.Error(w, "local host required", http.StatusForbidden)
+				return
+			}
+			protected.ServeHTTP(w, r)
+		}),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
+		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+}
+
 func Initialize(ctx context.Context) error {
-	listener, err := net.Listen("tcp", ":8080")
+	router := gin.Default()
+	server := newServer(router)
+	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
 
-	router := gin.Default()
 	created := make(chan uint, 64)
 	initializeRoutes(router, created)
 
@@ -31,7 +59,6 @@ func Initialize(ctx context.Context) error {
 		}
 	}()
 
-	server := &http.Server{Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	serverDone := make(chan error, 1)
 	go func() {
 		serverDone <- server.Serve(listener)

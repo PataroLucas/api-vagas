@@ -31,7 +31,7 @@ definitions:
   handler.ErrorResponse:
     properties:
       errorCode:
-        type: string
+        type: integer
       message:
         type: string
     type: object
@@ -42,6 +42,8 @@ definitions:
           $ref: '#/definitions/schemas.OpeningResponse'
         type: array
       message:
+        type: string
+      next_cursor:
         type: string
     type: object
   handler.ShowOpeningResponse:
@@ -66,27 +68,56 @@ definitions:
       salary:
         type: integer
     type: object
+  handler.UpdateOpeningResponse:
+    properties:
+      data:
+        $ref: '#/definitions/schemas.OpeningResponse'
+      message:
+        type: string
+    type: object
   schemas.OpeningResponse:
     properties:
-      company:
-        type: string
-      createdAt:
-        type: string
-      deletedAt:
-        type: string
-      id:
-        type: integer
-      link:
-        type: string
-      location:
-        type: string
-      remote:
+      Active:
         type: boolean
-      role:
+      Board:
         type: string
-      salary:
+      ClosedAt:
+        type: string
+      Company:
+        type: string
+      CreatedAt:
+        type: string
+      DeletedAt:
+        type: string
+      ExternalID:
+        type: string
+      FirstSeenAt:
+        type: string
+      ID:
         type: integer
-      updatedAt:
+      LastSeenAt:
+        type: string
+      Link:
+        type: string
+      Location:
+        type: string
+      Modality:
+        type: string
+      PublishedAt:
+        type: string
+      Remote:
+        type: boolean
+      Role:
+        type: string
+      Salary:
+        type: integer
+      Seniority:
+        type: string
+      Source:
+        type: string
+      SourceUpdatedAt:
+        type: string
+      UpdatedAt:
         type: string
     type: object
 info:
@@ -114,10 +145,24 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - AdminBearer: []
       summary: Delete Opening
       tags:
       - Openings
@@ -140,6 +185,10 @@ paths:
             $ref: '#/definitions/handler.ShowOpeningResponse'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
         "500":
@@ -171,10 +220,16 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - AdminBearer: []
       summary: Create Opening
       tags:
       - Openings
@@ -197,26 +252,84 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.UpdateOpeningResponse'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
         "404":
           description: Not Found
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - AdminBearer: []
       summary: Update Opening
       tags:
       - Openings
   /openings:
     get:
-      consumes:
-      - application/json
-      description: List all job openings
+      description: List active openings with combined filters and an ID cursor
+      parameters:
+      - description: Substring of role or company
+        in: query
+        name: q
+        type: string
+      - description: 'Optional search mode: all requires q and matches every space-separated
+          term in role or company (maximum 8)'
+        in: query
+        name: match
+        type: string
+      - description: 'Opening source: manual or greenhouse'
+        in: query
+        name: source
+        type: string
+      - description: Exact company
+        in: query
+        name: company
+        type: string
+      - description: Location substring
+        in: query
+        name: location
+        type: string
+      - description: remote, hybrid, onsite, or unknown
+        in: query
+        name: modality
+        type: string
+      - description: junior, mid, senior, lead, or unknown
+        in: query
+        name: seniority
+        type: string
+      - description: Published on or after YYYY-MM-DD
+        in: query
+        name: from
+        type: string
+      - description: Published on or before YYYY-MM-DD
+        in: query
+        name: to
+        type: string
+      - description: Results per page, 1-100 (default 20)
+        in: query
+        name: limit
+        type: integer
+      - description: Last ID from the previous page
+        in: query
+        name: cursor
+        type: string
       produces:
       - application/json
       responses:
@@ -224,6 +337,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/handler.ListOpeningsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -231,4 +348,11 @@ paths:
       summary: List Openings
       tags:
       - Openings
+securityDefinitions:
+  AdminBearer:
+    description: Use a Bearer token configured with VAGAS_ADMIN_TOKEN. Manual writes
+      are disabled when the variable is empty.
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

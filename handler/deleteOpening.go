@@ -16,12 +16,19 @@ import (
 // @Tags Openings
 // @Accept json
 // @Produce json
+// @Security AdminBearer
 // @Param id query string true "Opening identification"
 // @Success 200 {object} DeleteOpeningResponse
 // @Failure 400 {object} ErrorResponse
+// @Failure 404 {object} ErrorResponse
+// @Failure 409 {object} ErrorResponse
 // @Failure 500 {object} ErrorResponse
+// @Failure 401 {object} ErrorResponse
 // @Router /opening [delete]
 func DeleteOpeningHandler(ctx *gin.Context) {
+	if !requireAdminToken(ctx) {
+		return
+	}
 	id, parseErr := strconv.ParseUint(ctx.Query("id"), 10, 64)
 	if parseErr != nil || id == 0 {
 		sendError(ctx, http.StatusBadRequest, errParamIsRequired("id",
@@ -31,6 +38,10 @@ func DeleteOpeningHandler(ctx *gin.Context) {
 	opening := schemas.Opening{}
 	if err := db.First(&opening, id).Error; err != nil {
 		sendError(ctx, http.StatusNotFound, fmt.Sprintf("opening with id: %d not found", id))
+		return
+	}
+	if opening.Source != "manual" {
+		sendError(ctx, http.StatusConflict, "external opening cannot be deleted")
 		return
 	}
 

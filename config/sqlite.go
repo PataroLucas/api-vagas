@@ -31,9 +31,13 @@ func InitializeSQLite() (*gorm.DB, error) {
 		logger.Errorf("sqlite opening error: %v", err)
 		return nil, err
 	}
-	err = db.AutoMigrate(&schemas.Opening{})
+	err = db.AutoMigrate(&schemas.Opening{}, &schemas.BoardSyncState{})
 	if err != nil {
 		logger.Errorf("sqlite automigration error: %v", err)
+		return nil, err
+	}
+	if err := schemas.BackfillSearchText(db); err != nil {
+		logger.Errorf("search text backfill error: %v", err)
 		return nil, err
 	}
 

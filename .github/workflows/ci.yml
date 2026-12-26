@@ -1,22 +1,64 @@
 name: Go CI
 on: [push, pull_request]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      API_PORT: 18080
+      COMPOSE_PROJECT_NAME: vl_ci
+      VAGAS_ADMIN_TOKEN: ci-synthetic-admin-token
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go test ./...
       - run: go vet ./...
+      - run: bash scripts/test-postgres.sh
       - run: python3 -m unittest discover -s examples/rag
+      - run: go install github.com/swaggo/swag/cmd/swag@v1.16.6
+      - run: make docs
+      - run: git diff --exit-code -- docs
+      # OpenAPI assertions run after regeneration so they validate swag output.
+      - run: go test -count=1 ./...
       - run: docker compose build
       - run: docker compose up -d --wait
       - run: |
-          curl --fail --retry 10 --retry-connrefused http://localhost:8080/health
-          curl --fail http://localhost:8080/metrics
-          curl --fail -H 'Content-Type: application/json' -d '{"role":"Developer","company":"Demo","location":"Remote","remote":true,"link":"https://example.org","salary":1000}' http://localhost:8080/api/v1/opening
-          curl --fail http://localhost:8080/api/v1/openings | grep Developer
+          base="http://127.0.0.1:${API_PORT}"
+          curl --fail --retry 10 --retry-connrefused "$base/health"
+          curl --fail "$base/metrics"
+          body='{"role":"Developer","company":"Demo","location":"Remote","remote":true,"link":"https://example.org","salary":1000}'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$body" "$base/api/v1/opening")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer invalid-token' -H 'Content-Type: application/json' -d "$body" "$base/api/v1/opening")" = 401
+          curl --fail "$base/api/v1/openings?company=Demo&limit=1" | jq -e '.data | length == 0'
+          response="$(curl --fail -H "Authorization: Bearer $VAGAS_ADMIN_TOKEN" -H 'Content-Type: application/json' -d "$body" "$base/api/v1/opening")"
+          echo "$response" | jq -e '.data.Role == "Developer" and .data.Source == "manual"'
+          id="$(echo "$response" | jq -er '.data.ID')"
+          curl --fail "$base/api/v1/openings?company=Demo&location=Remote&modality=remote&limit=1" | jq -e '.data | length == 1 and .[0].Modality == "remote"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"role":"Denied"}' "$base/api/v1/opening?id=$id")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer invalid-token' -X PUT -H 'Content-Type: application/json' -d '{"role":"Denied"}' "$base/api/v1/opening?id=$id")" = 401
+          curl --fail "$base/api/v1/opening?id=$id" | jq -e '.data.Role == "Developer"'
+          curl --fail -H "Authorization: Bearer $VAGAS_ADMIN_TOKEN" -H 'Content-Type: application/json' -X PUT -d '{"role":"Updated Developer"}' "$base/api/v1/opening?id=$id" | jq -e '.data.Role == "Updated Developer"'
+          curl --fail "$base/api/v1/openings?q=updated+demo&match=all&source=manual&limit=1" | jq -e --argjson id "$id" '.data | length == 1 and .[0].ID == $id'
+          curl --fail "$base/api/v1/openings?q=updated+demo&match=all&source=greenhouse&limit=1" | jq -e '.data | length == 0'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE "$base/api/v1/opening?id=$id")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer invalid-token' -X DELETE "$base/api/v1/opening?id=$id")" = 401
+          curl --fail -H "Authorization: Bearer $VAGAS_ADMIN_TOKEN" -X DELETE "$base/api/v1/opening?id=$id" | jq -e '.data.ID == '"$id"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Origin: https://other.example' -X POST "$base/api/v1/opening")" = 403
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: other.example' "$base/health")" = 403
       - if: always()
         run: docker compose down -v
+      - name: Build verified Linux binary
+        run: go build -o dist/api-vagas .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-vagas-linux
+          path: dist/api-vagas
+          if-no-files-found: error

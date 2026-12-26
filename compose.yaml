@@ -15,11 +15,13 @@ services:
   api:
     build: .
     environment:
+      VAGAS_CONTAINER: "1"
+      VAGAS_ADMIN_TOKEN: ${VAGAS_ADMIN_TOKEN:-}
       DATABASE_URL: postgres://vagas:vagas-dev@postgres:5432/vagas?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${API_PORT:-8080}:8080"
 volumes:
   vagas-data:
