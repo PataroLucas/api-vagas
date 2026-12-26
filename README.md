@@ -225,7 +225,7 @@ Todos os endpoints de vagas usam o prefixo `/api/v1`.
 
 Execute `bash scripts/test-postgres.sh` com Docker e OpenSSL para testar atualização, repetição, falha parcial, encerramento e reativação com anúncios sintéticos. Ele cria seu próprio PostgreSQL 17 em memória numa porta aleatória de 127.0.0.1 e o remove ao sair. A suíte comum usa SQLite e só executa esse caso PostgreSQL quando recebe `VAGAS_TEST_PG_PORT` do script.
 
-O [GitHub Actions](https://github.com/PataroLucas/api-vagas/actions) executa os testes Go, `go vet`, os testes do exemplo RAG, o build de Docker e um teste com a API e PostgreSQL, verificando saúde, métricas, criação e listagem de vagas.
+O [GitHub Actions](https://github.com/PataroLucas/api-vagas/actions) roda a cada push e pull request. Valida Go, `go vet`, RAG, Swagger regenerado e a API em Docker com PostgreSQL descartável, incluindo token, busca e filtro de origem. Após os testes, disponibiliza o binário Linux `api-vagas-linux` como artefato da execução.
 
 ```bash
 go test ./...
